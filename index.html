@@ -6,14 +6,64 @@
   <title>Management ATM - Bank NTB Syariah</title>
   <link rel="icon" type="image/png" href="./20260423_-_logo_bankntbs_-_v01.png" />
   <link rel="apple-touch-icon" href="./20260423_-_logo_bankntbs_-_v01.png" />
+
+  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <!-- jQuery & DataTables (untuk sorting, pagination, search) -->
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css" />
+  <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
+
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- App Config -->
   <script src="config.js"></script>
+
+  <style>
+    /* Rapikan DataTables agar menyatu dengan Tailwind */
+    .dataTables_wrapper { font-size: 0.75rem; }
+    .dataTables_wrapper .dataTables_filter input,
+    .dataTables_wrapper .dataTables_length select {
+      border: 1px solid #cbd5e1;
+      border-radius: 0.5rem;
+      padding: 0.25rem 0.5rem;
+      margin-left: 0.25rem;
+      background: #fff;
+    }
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current {
+      background: #047857 !important;
+      color: #fff !important;
+      border: 1px solid #047857 !important;
+      border-radius: 0.375rem;
+    }
+    table.dataTable thead th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #f1f5f9;
+    }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased">
+<body class="bg-slate-50 text-slate-800 antialiased overflow-hidden">
+
+  <!-- GLOBAL LOADING OVERLAY -->
+  <div id="loading-overlay" class="hidden fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex items-center gap-4 min-w-[260px] max-w-sm">
+      <div class="w-8 h-8 border-4 border-emerald-200 border-t-emerald-700 rounded-full animate-spin shrink-0"></div>
+      <div>
+        <div id="loading-title" class="text-sm font-semibold text-slate-800">Memproses...</div>
+        <div id="loading-subtitle" class="text-xs text-slate-500">Mohon tunggu sebentar</div>
+      </div>
+    </div>
+  </div>
 
   <!-- LOGIN VIEW -->
-  <div id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900">
+  <div id="login-view" class="h-screen w-screen flex items-center justify-center p-4 bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 overflow-hidden">
     <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-8 text-center">
       <img src="./NTBS-Logo-Full.png" alt="Logo Bank NTB Syariah" class="h-12 mx-auto mb-4 object-contain" />
       <h1 class="text-xl font-bold text-slate-900">Management ATM</h1>
@@ -25,147 +75,167 @@
     </div>
   </div>
 
-  <!-- APP SHELL -->
-  <div id="app-view" class="hidden min-h-screen flex flex-col md:flex-row">
-    <!-- Sidebar -->
-    <aside class="w-full md:w-64 bg-emerald-900 text-emerald-50 flex flex-col">
-      <div class="p-5 border-b border-emerald-800">
+  <!-- APP SHELL (NO SCROLL PAGE) -->
+  <div id="app-view" class="hidden h-screen w-screen overflow-hidden flex flex-col md:flex-row">
+    <!-- Sidebar (fixed height) -->
+    <aside class="w-full md:w-64 bg-emerald-900 text-emerald-50 flex flex-col shrink-0">
+      <div class="p-4 border-b border-emerald-800">
         <div class="font-bold text-lg">Management ATM</div>
         <div class="text-xs text-emerald-300">Bank NTB Syariah</div>
       </div>
-      <nav class="flex-1 p-3 space-y-1 text-sm">
-        <button data-tab="dashboard" class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800">Dashboard</button>
-        <button data-tab="data" class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800">Data ATM</button>
-        <button data-tab="branch" class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800">Branch</button>
-        <button data-tab="users" id="nav-users" class="nav-btn hidden w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800">Users & Akses</button>
-        <button data-tab="audit" id="nav-audit" class="nav-btn hidden w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800">Audit Log</button>
+      <nav class="flex-1 overflow-y-auto p-3 space-y-1 text-sm flex md:flex-col gap-1 md:gap-0">
+        <button data-tab="dashboard" class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800 whitespace-nowrap">Dashboard</button>
+        <button data-tab="data" class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800 whitespace-nowrap">Data ATM</button>
+        <button data-tab="branch" class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800 whitespace-nowrap">Branch</button>
+        <button data-tab="users" id="nav-users" class="nav-btn hidden w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800 whitespace-nowrap">Users & Akses</button>
+        <button data-tab="audit" id="nav-audit" class="nav-btn hidden w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-800 whitespace-nowrap">Audit Log</button>
       </nav>
-      <div class="p-4 border-t border-emerald-800 text-xs">
+      <div class="p-4 border-t border-emerald-800 text-xs shrink-0">
         <div id="user-name" class="font-semibold truncate"></div>
         <div id="user-role" class="text-emerald-300 uppercase tracking-wide mb-2"></div>
         <button id="logout-btn" class="w-full py-1.5 rounded bg-emerald-800 hover:bg-emerald-700 text-center">Keluar</button>
       </div>
     </aside>
 
-    <!-- Main Content -->
-    <main class="flex-1 p-4 md:p-6 overflow-x-hidden">
-      <div id="toast" class="hidden fixed bottom-4 right-4 z-50 px-4 py-2 rounded-lg shadow-lg text-sm text-white bg-slate-900"></div>
+    <!-- Main Content (only inner area scrolls) -->
+    <main class="flex-1 min-h-0 flex flex-col p-4 md:p-6 overflow-hidden">
 
       <!-- DASHBOARD -->
-      <section id="tab-dashboard" class="tab-panel space-y-6">
-        <h2 class="text-xl font-bold">Dashboard Ringkasan</h2>
-        <div id="kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
-        <div class="bg-white rounded-xl border border-slate-200 p-4">
-          <h3 class="font-semibold text-sm mb-3">Kesiapan Testing ATM</h3>
-          <div id="testing-bars" class="space-y-3"></div>
+      <section id="tab-dashboard" class="tab-panel h-full flex flex-col min-h-0">
+        <div class="shrink-0 mb-4 flex items-center justify-between">
+          <h2 class="text-xl font-bold">Dashboard Ringkasan</h2>
+          <button id="btn-refresh-dashboard" class="px-3 py-1.5 text-xs border bg-white hover:bg-slate-50 rounded-lg">Refresh</button>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-6">
+          <div id="kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <h3 class="font-semibold text-sm mb-3">Kesiapan Testing ATM</h3>
+            <div id="testing-bars" class="space-y-3"></div>
+          </div>
         </div>
       </section>
 
       <!-- DATA ATM -->
-      <section id="tab-data" class="tab-panel hidden space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-xl font-bold">Data ATM</h2>
-          <button id="btn-add-atm" class="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm">+ Tambah ATM</button>
+      <section id="tab-data" class="tab-panel hidden h-full flex flex-col min-h-0">
+        <div class="shrink-0 space-y-3 mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xl font-bold">Data ATM</h2>
+            <div class="flex gap-2">
+              <button id="btn-refresh-atm" class="px-3 py-2 text-xs border bg-white hover:bg-slate-50 rounded-lg">Refresh</button>
+              <button id="btn-add-atm" class="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm">+ Tambah ATM</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <select id="atm-filter-status" class="px-3 py-2 text-xs border rounded-lg bg-white"><option value="">Semua Status</option></select>
+            <select id="atm-filter-jenis" class="px-3 py-2 text-xs border rounded-lg bg-white"><option value="">Semua Jenis ATM</option></select>
+            <select id="atm-filter-cab" class="px-3 py-2 text-xs border rounded-lg bg-white"><option value="">Semua CAB</option></select>
+            <button id="atm-reset-filter" class="px-3 py-2 text-xs border rounded-lg bg-white hover:bg-slate-100">Reset Filter</button>
+          </div>
         </div>
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-2">
-          <input id="atm-search" type="text" placeholder="Cari Terminal ID / Lokasi..." class="col-span-2 px-3 py-2 text-sm border rounded-lg bg-white" />
-          <select id="atm-filter-status" class="px-3 py-2 text-sm border rounded-lg bg-white"><option value="">Semua Status</option></select>
-          <select id="atm-filter-jenis" class="px-3 py-2 text-sm border rounded-lg bg-white"><option value="">Semua Jenis ATM</option></select>
-          <select id="atm-filter-cab" class="px-3 py-2 text-sm border rounded-lg bg-white"><option value="">Semua CAB</option></select>
-        </div>
-        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <table class="w-full text-xs text-left">
+        <div class="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 p-3 overflow-auto">
+          <table id="atm-table" class="w-full text-xs text-left display nowrap" style="width:100%">
             <thead class="bg-slate-100 text-slate-600">
               <tr>
-                <th class="p-3">Terminal ID</th>
-                <th class="p-3">Status</th>
-                <th class="p-3">Lokasi Terminal</th>
-                <th class="p-3">Jenis / DENOM</th>
-                <th class="p-3">CAB</th>
-                <th class="p-3">Network</th>
-                <th class="p-3">MAC</th>
-                <th class="p-3">Updated</th>
-                <th class="p-3 text-right">Aksi</th>
+                <th>Terminal ID</th>
+                <th>Status</th>
+                <th>Lokasi Terminal</th>
+                <th>Jenis / DENOM</th>
+                <th>CAB</th>
+                <th>Network</th>
+                <th>MAC</th>
+                <th>Updated</th>
+                <th class="text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody id="atm-tbody" class="divide-y divide-slate-100"></tbody>
+            <tbody id="atm-tbody"></tbody>
           </table>
         </div>
       </section>
 
       <!-- BRANCH -->
-      <section id="tab-branch" class="tab-panel hidden space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-xl font-bold">Data Branch</h2>
-          <button id="btn-add-branch" class="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm">+ Tambah Cabang</button>
+      <section id="tab-branch" class="tab-panel hidden h-full flex flex-col min-h-0">
+        <div class="shrink-0 space-y-3 mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xl font-bold">Data Branch</h2>
+            <div class="flex gap-2">
+              <button id="btn-refresh-branch" class="px-3 py-2 text-xs border bg-white hover:bg-slate-50 rounded-lg">Refresh</button>
+              <button id="btn-add-branch" class="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm">+ Tambah Cabang</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <select id="branch-filter-wilayah" class="px-3 py-2 text-xs border rounded-lg bg-white"><option value="">Semua Wilayah</option></select>
+            <select id="branch-filter-tipe" class="px-3 py-2 text-xs border rounded-lg bg-white"><option value="">Semua Tipe Cabang</option></select>
+            <button id="branch-reset-filter" class="px-3 py-2 text-xs border rounded-lg bg-white hover:bg-slate-100">Reset Filter</button>
+          </div>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <input id="branch-search" type="text" placeholder="Cari Kode / Nama Cabang..." class="px-3 py-2 text-sm border rounded-lg bg-white" />
-          <select id="branch-filter-wilayah" class="px-3 py-2 text-sm border rounded-lg bg-white"><option value="">Semua Wilayah</option></select>
-          <select id="branch-filter-tipe" class="px-3 py-2 text-sm border rounded-lg bg-white"><option value="">Semua Tipe Cabang</option></select>
-        </div>
-        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <table class="w-full text-xs text-left">
+        <div class="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 p-3 overflow-auto">
+          <table id="branch-table" class="w-full text-xs text-left display nowrap" style="width:100%">
             <thead class="bg-slate-100 text-slate-600">
               <tr>
-                <th class="p-3">Kode</th>
-                <th class="p-3">Nama Cabang</th>
-                <th class="p-3">Tipe</th>
-                <th class="p-3">Wilayah</th>
-                <th class="p-3">PIC</th>
-                <th class="p-3">Nomor BA</th>
-                <th class="p-3">Masa Berlaku</th>
-                <th class="p-3">Status BA</th>
-                <th class="p-3 text-right">Aksi</th>
+                <th>Kode</th>
+                <th>Nama Cabang</th>
+                <th>Tipe</th>
+                <th>Wilayah</th>
+                <th>PIC</th>
+                <th>Nomor BA</th>
+                <th>Masa Berlaku</th>
+                <th>Status BA</th>
+                <th class="text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody id="branch-tbody" class="divide-y divide-slate-100"></tbody>
+            <tbody id="branch-tbody"></tbody>
           </table>
         </div>
       </section>
 
       <!-- USERS (SUPERADMIN) -->
-      <section id="tab-users" class="tab-panel hidden space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+      <section id="tab-users" class="tab-panel hidden h-full flex flex-col min-h-0">
+        <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 class="text-xl font-bold">Users & Manajemen Akses</h2>
-          <button id="btn-add-user" class="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm">+ Tambah User</button>
+          <div class="flex gap-2">
+            <button id="btn-refresh-users" class="px-3 py-2 text-xs border bg-white hover:bg-slate-50 rounded-lg">Refresh</button>
+            <button id="btn-add-user" class="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm">+ Tambah User</button>
+          </div>
         </div>
-        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <table class="w-full text-xs text-left">
+        <div class="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 p-3 overflow-auto">
+          <table id="users-table" class="w-full text-xs text-left display nowrap" style="width:100%">
             <thead class="bg-slate-100 text-slate-600">
               <tr>
-                <th class="p-3">Nama Lengkap</th>
-                <th class="p-3">Email</th>
-                <th class="p-3">Jabatan</th>
-                <th class="p-3">Unit Kerja</th>
-                <th class="p-3">Role</th>
-                <th class="p-3">Status</th>
-                <th class="p-3">Last Login</th>
-                <th class="p-3 text-right">Aksi</th>
+                <th>Nama Lengkap</th>
+                <th>Email</th>
+                <th>Jabatan</th>
+                <th>Unit Kerja</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Last Login</th>
+                <th class="text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody id="users-tbody" class="divide-y divide-slate-100"></tbody>
+            <tbody id="users-tbody"></tbody>
           </table>
         </div>
       </section>
 
       <!-- AUDIT LOG (SUPERADMIN) -->
-      <section id="tab-audit" class="tab-panel hidden space-y-4">
-        <h2 class="text-xl font-bold">Audit Log</h2>
-        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <table class="w-full text-xs text-left">
+      <section id="tab-audit" class="tab-panel hidden h-full flex flex-col min-h-0">
+        <div class="shrink-0 flex items-center justify-between mb-3">
+          <h2 class="text-xl font-bold">Audit Log</h2>
+          <button id="btn-refresh-audit" class="px-3 py-2 text-xs border bg-white hover:bg-slate-50 rounded-lg">Refresh</button>
+        </div>
+        <div class="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 p-3 overflow-auto">
+          <table id="audit-table" class="w-full text-xs text-left display nowrap" style="width:100%">
             <thead class="bg-slate-100 text-slate-600">
               <tr>
-                <th class="p-3">Timestamp</th>
-                <th class="p-3">User</th>
-                <th class="p-3">Role</th>
-                <th class="p-3">Action</th>
-                <th class="p-3">Sheet</th>
-                <th class="p-3">Key</th>
-                <th class="p-3">Summary</th>
+                <th>Timestamp</th>
+                <th>User</th>
+                <th>Role</th>
+                <th>Action</th>
+                <th>Sheet</th>
+                <th>Key</th>
+                <th>Summary</th>
               </tr>
             </thead>
-            <tbody id="audit-tbody" class="divide-y divide-slate-100"></tbody>
+            <tbody id="audit-tbody"></tbody>
           </table>
         </div>
       </section>
@@ -174,15 +244,15 @@
 
   <!-- MODAL FORM DINAMIS -->
   <div id="modal" class="hidden fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col">
-      <div class="flex items-center justify-between p-4 border-b">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between p-4 border-b shrink-0">
         <h3 id="modal-title" class="font-bold text-base">Form</h3>
         <button id="modal-close" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
       </div>
-      <form id="modal-form" class="p-4 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3 text-sm"></form>
-      <div class="p-4 border-t flex justify-end gap-2">
+      <form id="modal-form" class="p-4 flex-1 min-h-0 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3 text-sm"></form>
+      <div class="p-4 border-t flex justify-end gap-2 shrink-0">
         <button type="button" id="modal-cancel" class="px-4 py-2 border rounded-lg text-sm">Batal</button>
-        <button type="button" id="modal-save" class="px-4 py-2 bg-emerald-700 text-white rounded-lg text-sm">Simpan</button>
+        <button type="button" id="modal-save" class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm">Simpan</button>
       </div>
     </div>
   </div>
