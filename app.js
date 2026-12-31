@@ -339,11 +339,11 @@ function renderSebaran(sebaran) {
   document.getElementById('sebaran-kabkota-tbody').innerHTML = byKab.length
     ? byKab.map(r => `
       <tr>
-        <td class="p-2.5 text-slate-400">${esc(r.pulau || '')}</td>
-        <td class="p-2.5 font-medium">${esc(r.kabKota || '')}</td>
-        <td class="p-2.5 text-right font-semibold">${esc(r.total)}</td>
-        <td class="p-2.5 text-right">${esc(r.atm)}</td>
-        <td class="p-2.5 text-right">${esc(r.crm)}</td>
+        <td class="p-2.5 text-slate-700">${esc(r.pulau || '-')}</td>
+        <td class="p-2.5 font-medium text-slate-600">${esc(r.kabKota || '-')}</td>
+        <td class="p-2.5 text-right font-semibold">${esc(r.total ?? 0)}</td>
+        <td class="p-2.5 text-right">${esc(r.atm ?? 0)}</td>
+        <td class="p-2.5 text-right">${esc(r.crm ?? 0)}</td>
       </tr>
     `).join('')
     : '<tr><td colspan="5" class="p-3 text-center text-slate-400">Belum ada data sebaran.</td></tr>';
@@ -351,13 +351,13 @@ function renderSebaran(sebaran) {
   document.getElementById('sebaran-cabang-tbody').innerHTML = byCab.length
     ? byCab.map(r => `
       <tr>
-        <td class="p-2.5 font-medium">${esc(r.kodeCabang)}</td>
-        <td class="p-2.5">${esc(r.namaCabang)}</td>
-        <td class="p-2.5 text-slate-400">${esc(r.pulau || '')}</td>
-        <td class="p-2.5 text-slate-600">${esc(r.kabKota || '')}</td>
-        <td class="p-2.5 text-right font-semibold">${esc(r.total)}</td>
-        <td class="p-2.5 text-right">${esc(r.atm)}</td>
-        <td class="p-2.5 text-right">${esc(r.crm)}</td>
+        <td class="p-2.5 font-medium">${esc(r.kodeCabang || '-')}</td>
+        <td class="p-2.5">${esc(r.namaCabang || '-')}</td>
+        <td class="p-2.5 text-slate-600">${esc(r.pulau || '-')}</td>
+        <td class="p-2.5 text-slate-600">${esc(r.kabKota || '-')}</td>
+        <td class="p-2.5 text-right font-semibold">${esc(r.total ?? 0)}</td>
+        <td class="p-2.5 text-right">${esc(r.atm ?? 0)}</td>
+        <td class="p-2.5 text-right">${esc(r.crm ?? 0)}</td>
       </tr>
     `).join('')
     : '<tr><td colspan="7" class="p-3 text-center text-slate-400">Belum ada data cabang.</td></tr>';
