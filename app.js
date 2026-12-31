@@ -318,9 +318,9 @@ async function loadDashboard() {
     const srcEl = document.getElementById('dashboard-source');
     if (srcEl) srcEl.textContent = `Sumber data: ${data.sourceSheet || 'ATM_Master'}`;
 
-    const totalMesin = data.totalMesin ?? data.atm?.total ?? 0;
-    const totalAtm = data.totalAtm ?? data.atm?.atm ?? 0;
-    const totalCrm = data.totalCrm ?? data.atm?.crm ?? 0;
+    const totalMesin = data.totalMesin ?? 0;
+    const totalAtm = data.totalAtm ?? 0;
+    const totalCrm = data.totalCrm ?? 0;
     const signed = data.branch?.signed ?? 0;
     const totalBranch = data.branch?.total ?? 0;
 
@@ -336,21 +336,88 @@ async function loadDashboard() {
 
     renderSebaran(data.sebaran || {});
     renderPetaSebaran(data.petaSebaran || [], data.petaMeta || {});
-
-    const total = totalMesin || 1;
-    const t = data.testing || {};
-    const bars = [
-      ['Cek Saldo', t.cekSaldo || 0],
-      ['Cek Mutasi', t.cekMutasi || 0],
-      ['Tarik Tunai', t.tarikTunai || 0],
-      ['Transfer On/Off Us', t.transfer || 0],
-      ['Setor Tunai', t.setorTunai || 0]
-    ];
-    document.getElementById('testing-bars').innerHTML = bars.map(([name, count]) => {
-      const pct = Math.round((count / total) * 100);
-      return `<div><div class="flex justify-between text-xs mb-1"><span>${esc(name)}</span><span>${count}/${totalMesin} (${pct}%)</span></div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-emerald-600" style="width:${pct}%"></div></div></div>`;
-    }).join('');
   } catch (e) { toast(e.message, 'error'); }
+}
+
+function renderSebaran(sebaran) {
+  const byKab = sebaran.byKabKota || [];
+  const byCab = sebaran.byCabang || [];
+
+  document.getElementById('sebaran-kabkota-tbody').innerHTML = byKab.length
+    ? byKab.map(r => `
+      <tr>
+        <td class="p-2.5 text-slate-600">${esc(r.pulau)}</td>
+        <td class="p-2.5 font-medium">${esc(r.kabKota)}</td>
+        <td class="p-2.5 text-right font-semibold">${esc(r.total)}</td>
+        <td class="p-2.5 text-right">${esc(r.atm)}</td>
+        <td class="p-2.5 text-right">${esc(r.crm)}</td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="5" class="p-3 text-center text-slate-400">Belum ada data sebaran.</td></tr>';
+
+  document.getElementById('sebaran-cabang-tbody').innerHTML = byCab.length
+    ? byCab.map(r => `
+      <tr>
+        <td class="p-2.5 font-medium">${esc(r.kodeCabang)}</td>
+        <td class="p-2.5">${esc(r.namaCabang)}</td>
+        <td class="p-2.5 text-slate-600">${esc(r.pulau)}</td>
+        <td class="p-2.5 text-slate-600">${esc(r.kabKota)}</td>
+        <td class="p-2.5 text-right font-semibold">${esc(r.total)}</td>
+        <td class="p-2.5 text-right">${esc(r.atm)}</td>
+        <td class="p-2.5 text-right">${esc(r.crm)}</td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="7" class="p-3 text-center text-slate-400">Belum ada data cabang.</td></tr>';
+}
+
+function renderPetaSebaran(points, meta) {
+  const metaEl = document.getElementById('map-meta');
+  if (metaEl) {
+    metaEl.textContent = `Titik terpetakan: ${meta.totalTitik ?? points.length} | Tanpa koordinat: ${meta.tanpaKoordinat ?? 0}`;
+  }
+
+  const mapEl = document.getElementById('atm-map');
+  if (!mapEl || !window.L) return;
+
+  if (!state.map) {
+    state.map = L.map('atm-map').setView([-8.65, 116.35], 9);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(state.map);
+    state.markersLayer = L.layerGroup().addTo(state.map);
+  }
+
+  state.markersLayer.clearLayers();
+  const bounds = [];
+
+  points.forEach(pt => {
+    const isCrm = pt.jenisMesin === 'CRM';
+    const marker = L.circleMarker([pt.lat, pt.lng], {
+      radius: 6,
+      color: isCrm ? '#0f766e' : '#047857',
+      fillColor: isCrm ? '#14b8a6' : '#10b981',
+      fillOpacity: 0.85,
+      weight: 1.5
+    });
+
+    marker.bindPopup(`
+      <div class="text-xs space-y-0.5">
+        <div class="font-bold">${esc(pt.terminalId)} (${esc(pt.jenisMesin)})</div>
+        <div>${esc(pt.lokasiTerminal)}</div>
+        <div>Cabang: ${esc(pt.kodeCabang)} - ${esc(pt.namaCabang)}</div>
+        <div>${esc(pt.kabKota)} (${esc(pt.pulau)})</div>
+        <div>Status: ${esc(pt.status)}</div>
+      </div>
+    `);
+
+    marker.addTo(state.markersLayer);
+    bounds.push([pt.lat, pt.lng]);
+  });
+
+  if (bounds.length > 0) {
+    state.map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
+  }
+  setTimeout(() => state.map.invalidateSize(), 150);
 }
 
 function renderSebaran(sebaran) {
