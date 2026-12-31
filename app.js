@@ -84,7 +84,7 @@ const FIELD_SCHEMAS = {
   'Tipe Cabang': { type: 'select', options: ['KC', 'KCP'] },
   'Status': { type: 'select', options: ['Active', 'Inactive', 'Closed'] },
   'Role': { type: 'select', options: ['superadmin', 'admin', 'ops', 'teknisi', 'viewer'] },
-  'M-KEY': { type: 'select', label: 'M-KEY (Master Key)', options: ['SINGLE DES', 'TRIPLE DES', 'AES'] }
+  'M-KEY': { type: 'select', label: 'M-KEY (Master Key)', options: ['SINGLE DES', 'TRIPLE DES'] }
 };
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({
@@ -262,11 +262,11 @@ function bindUI() {
   on('btn-refresh-users', 'onclick', loadUsers);
   on('btn-refresh-audit', 'onclick', loadAudit);
 
-  ['atm-filter-status', 'atm-filter-jenis', 'atm-filter-cab'].forEach(id => {
+  ['atm-filter-status', 'atm-filter-tipe', 'atm-filter-ownership', 'atm-filter-cab'].forEach(id => {
     on(id, 'onchange', renderAtmTable);
   });
   on('atm-reset-filter', 'onclick', () => {
-    ['atm-filter-status', 'atm-filter-jenis', 'atm-filter-cab'].forEach(id => {
+    ['atm-filter-status', 'atm-filter-tipe', 'atm-filter-ownership', 'atm-filter-cab'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
@@ -484,22 +484,39 @@ function formatCabDisplay_(cabVal, branchMap) {
   return desc ? `${code} - ${desc}` : code;
 }
 
+function actionIconBtn_(type, onClickExpr, title, colorClass) {
+  const icons = {
+    detail: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    edit: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/></svg>`,
+    delete: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>`
+  };
+
+  return `
+    <button type="button"
+      onclick="${onClickExpr}"
+      title="${esc(title)}"
+      aria-label="${esc(title)}"
+      class="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-slate-100 ${colorClass} transition-colors">
+      ${icons[type]}
+    </button>
+  `;
+}
+
 async function loadAtm() {
   try {
     if (!state.branch?.length) {
       try {
         const br = await api('branch.list');
         state.branch = br.data || [];
-      } catch (_) {
-        // Abaikan jika gagal memuat branch; fallback ke kode CAB saja
-      }
+      } catch (_) {}
     }
 
     const res = await api('data.list', {}, 'Memuat Data ATM...');
     state.atm = res.data || [];
 
     populateSelect('atm-filter-status', state.atm.map(r => r['Status']));
-    populateSelect('atm-filter-jenis', state.atm.map(r => r['Tipe Mesin'] || r['Jenis ATM']));
+    populateSelect('atm-filter-tipe', state.atm.map(r => r['Tipe Mesin']));
+    populateSelect('atm-filter-ownership', state.atm.map(r => r['Ownership Type']));
     populateSelect('atm-filter-cab', state.atm.map(r => padCabCode_(r['CAB'])));
     renderAtmTable();
   } catch (e) { toast(e.message, 'error'); }
@@ -507,22 +524,22 @@ async function loadAtm() {
 
 function renderAtmTable() {
   const fs = document.getElementById('atm-filter-status')?.value || '';
-  const fj = document.getElementById('atm-filter-jenis')?.value || '';
+  const ft = document.getElementById('atm-filter-tipe')?.value || '';
+  const fo = document.getElementById('atm-filter-ownership')?.value || '';
   const fc = document.getElementById('atm-filter-cab')?.value || '';
   const branchMap = buildBranchLookup_();
 
   const rows = state.atm.filter(r => {
-    const tipe = String(r['Tipe Mesin'] || r['Jenis ATM'] || '').trim();
     const cabCode = padCabCode_(r['CAB']);
     return (
       (!fs || String(r['Status'] || '').trim() === fs) &&
-      (!fj || tipe === fj) &&
+      (!ft || String(r['Tipe Mesin'] || '').trim() === ft) &&
+      (!fo || String(r['Ownership Type'] || '').trim() === fo) &&
       (!fc || cabCode === fc)
     );
   });
 
   const html = rows.map(r => {
-    const tipeMesin = r['Tipe Mesin'] || '-';
     const cabLabel = formatCabDisplay_(r['CAB'], branchMap);
     const statusBadge = /active|aktif|online/i.test(String(r['Status'] || ''))
       ? 'bg-emerald-50 text-emerald-700'
@@ -533,17 +550,19 @@ function renderAtmTable() {
         <td class="font-medium whitespace-nowrap">${esc(r['Terminal ID'])}</td>
         <td><span class="px-2 py-0.5 rounded-full ${statusBadge}">${esc(r['Status'])}</span></td>
         <td>${esc(r['Ownership Type'])}</td>
-        <td class="font-semibold">${esc(tipeMesin)}</td>
+        <td class="font-semibold">${esc(r['Tipe Mesin'] || '-')}</td>
         <td>${esc(r['Lokasi Terminal'])}</td>
         <td>${esc(r['Lokasi_Terminal'])}</td>
         <td>${esc(r['Stand ATM'])}</td>
         <td>${esc(r['Jenis ATM'])}</td>
         <td>${esc(r['DENOM'])}</td>
         <td class="whitespace-nowrap">${esc(cabLabel)}</td>
-        <td class="text-right whitespace-nowrap space-x-2">
-          <button type="button" onclick="detailAtm(${r._rowIndex})" class="text-slate-700 hover:underline font-medium">Detail</button>
-          ${canEditAtm() ? `<button type="button" onclick="editAtm(${r._rowIndex})" class="text-emerald-700 hover:underline font-medium">Edit</button>` : ''}
-          ${canWriteAll() ? `<button type="button" onclick="deleteAtm(${r._rowIndex})" class="text-red-600 hover:underline font-medium">Hapus</button>` : ''}
+        <td class="text-right whitespace-nowrap">
+          <div class="inline-flex items-center justify-end gap-1">
+            ${actionIconBtn_('detail', `detailAtm(${r._rowIndex})`, 'Detail ATM', 'text-slate-600')}
+            ${canEditAtm() ? actionIconBtn_('edit', `editAtm(${r._rowIndex})`, 'Edit ATM', 'text-emerald-700') : ''}
+            ${canWriteAll() ? actionIconBtn_('delete', `deleteAtm(${r._rowIndex})`, 'Hapus ATM', 'text-red-600') : ''}
+          </div>
         </td>
       </tr>
     `;
@@ -789,9 +808,12 @@ function normalizeMasterKey_(val) {
   const s = String(val ?? '').trim();
   if (!s) return '';
   const compact = s.toUpperCase().replace(/[\s_-]+/g, '');
-  if (compact === '3DES' || compact === 'TRIPPLEDES') return 'TRIPLE DES';
-  if (compact === 'SINGLEDES' || compact === '1DES') return 'SINGLE DES';
-  if (compact === 'AES') return 'AES';
+  if (compact === '3DES' || compact === 'TRIPPLEDES' || compact === 'TRIPLEDES') {
+    return 'TRIPLE DES';
+  }
+  if (compact === 'SINGLEDES' || compact === '1DES') {
+    return 'SINGLE DES';
+  }
   return s.toUpperCase();
 }
 
