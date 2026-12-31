@@ -318,17 +318,10 @@ async function loadDashboard() {
     const srcEl = document.getElementById('dashboard-source');
     if (srcEl) srcEl.textContent = `Sumber data: ${data.sourceSheet || 'ATM_Master'}`;
 
-    const totalMesin = data.totalMesin ?? 0;
-    const totalAtm = data.totalAtm ?? 0;
-    const totalCrm = data.totalCrm ?? 0;
-    const signed = data.branch?.signed ?? 0;
-    const totalBranch = data.branch?.total ?? 0;
-
     const kpis = [
-      ['Total Mesin', totalMesin, 'text-slate-900'],
-      ['Total ATM', totalAtm, 'text-emerald-700'],
-      ['Total CRM', totalCrm, 'text-teal-700'],
-      ['Branch BA Signed', `${signed}/${totalBranch}`, 'text-blue-700']
+      ['Total Mesin', data.totalMesin ?? 0, 'text-slate-900'],
+      ['Total ATM', data.totalAtm ?? 0, 'text-emerald-700'],
+      ['Total CRM', data.totalCrm ?? 0, 'text-teal-700']
     ];
     document.getElementById('kpi-grid').innerHTML = kpis.map(([k, v, c]) =>
       `<div class="bg-white border border-slate-200 rounded-xl p-4"><div class="text-xs text-slate-500">${esc(k)}</div><div class="text-2xl font-bold mt-1 ${c}">${esc(v)}</div></div>`
@@ -346,8 +339,8 @@ function renderSebaran(sebaran) {
   document.getElementById('sebaran-kabkota-tbody').innerHTML = byKab.length
     ? byKab.map(r => `
       <tr>
-        <td class="p-2.5 text-slate-600">${esc(r.pulau)}</td>
-        <td class="p-2.5 font-medium">${esc(r.kabKota)}</td>
+        <td class="p-2.5 text-slate-400">${esc(r.pulau || '')}</td>
+        <td class="p-2.5 font-medium">${esc(r.kabKota || '')}</td>
         <td class="p-2.5 text-right font-semibold">${esc(r.total)}</td>
         <td class="p-2.5 text-right">${esc(r.atm)}</td>
         <td class="p-2.5 text-right">${esc(r.crm)}</td>
@@ -360,8 +353,8 @@ function renderSebaran(sebaran) {
       <tr>
         <td class="p-2.5 font-medium">${esc(r.kodeCabang)}</td>
         <td class="p-2.5">${esc(r.namaCabang)}</td>
-        <td class="p-2.5 text-slate-600">${esc(r.pulau)}</td>
-        <td class="p-2.5 text-slate-600">${esc(r.kabKota)}</td>
+        <td class="p-2.5 text-slate-400">${esc(r.pulau || '')}</td>
+        <td class="p-2.5 text-slate-600">${esc(r.kabKota || '')}</td>
         <td class="p-2.5 text-right font-semibold">${esc(r.total)}</td>
         <td class="p-2.5 text-right">${esc(r.atm)}</td>
         <td class="p-2.5 text-right">${esc(r.crm)}</td>
