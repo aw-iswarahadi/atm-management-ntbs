@@ -12,7 +12,7 @@ const state = {
 };
 
 const ATM_FIELDS = [
-  'No.', 'Status', 'Ownership Type', 'Terminal ID', 'Bank ID', 'Lokasi Terminal',
+  'No.', 'Status', 'Ownership Type', 'Tipe Mesin', 'Terminal ID', 'Bank ID', 'Lokasi Terminal',
   'PORT', 'IP ADDR ATM', 'Subnet mask', 'IP Gateway', 'IP HOST SWITCHING',
   'Jenis ATM', 'DENOM', 'CAB', 'IA', 'CIT', 'M-KEY', 'NETWORK', 'Serial No.',
   'Pengadaan ATM', 'Teknisi 1', 'Teknisi 2', 'Teknisi Cadangan', 'Lokasi_Terminal',
@@ -413,13 +413,47 @@ function renderPetaSebaran(points, meta) {
   setTimeout(() => state.map.invalidateSize(), 150);
 }
 
+function padCabCode_(val) {
+  const s = String(val ?? '').trim();
+  if (!s) return '';
+  return /^\d+$/.test(s) && s.length < 3 ? s.padStart(3, '0') : s;
+}
+
+function buildBranchLookup_() {
+  const map = new Map();
+  (state.branch || []).forEach(b => {
+    const code = padCabCode_(b['Kode Cabang']);
+    if (code) {
+      map.set(code, String(b['Nama Cabang'] || '').trim());
+    }
+  });
+  return map;
+}
+
+function formatCabDisplay_(cabVal, branchMap) {
+  const code = padCabCode_(cabVal);
+  if (!code) return '-';
+  const desc = branchMap.get(code);
+  return desc ? `${code} - ${desc}` : code;
+}
+
 async function loadAtm() {
   try {
+    if (!state.branch?.length) {
+      try {
+        const br = await api('branch.list');
+        state.branch = br.data || [];
+      } catch (_) {
+        // Abaikan jika gagal memuat branch; fallback ke kode CAB saja
+      }
+    }
+
     const res = await api('data.list', {}, 'Memuat Data ATM...');
     state.atm = res.data || [];
+
     populateSelect('atm-filter-status', state.atm.map(r => r['Status']));
-    populateSelect('atm-filter-jenis', state.atm.map(r => r['Jenis ATM']));
-    populateSelect('atm-filter-cab', state.atm.map(r => r['CAB']));
+    populateSelect('atm-filter-jenis', state.atm.map(r => r['Tipe Mesin'] || r['Jenis ATM']));
+    populateSelect('atm-filter-cab', state.atm.map(r => padCabCode_(r['CAB'])));
     renderAtmTable();
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -428,32 +462,79 @@ function renderAtmTable() {
   const fs = document.getElementById('atm-filter-status')?.value || '';
   const fj = document.getElementById('atm-filter-jenis')?.value || '';
   const fc = document.getElementById('atm-filter-cab')?.value || '';
+  const branchMap = buildBranchLookup_();
 
-  const rows = state.atm.filter(r =>
-    (!fs || String(r['Status']) === fs) &&
-    (!fj || String(r['Jenis ATM']) === fj) &&
-    (!fc || String(r['CAB']) === fc)
-  );
+  const rows = state.atm.filter(r => {
+    const tipe = String(r['Tipe Mesin'] || r['Jenis ATM'] || '').trim();
+    const cabCode = padCabCode_(r['CAB']);
+    return (
+      (!fs || String(r['Status'] || '').trim() === fs) &&
+      (!fj || tipe === fj) &&
+      (!fc || cabCode === fc)
+    );
+  });
 
-  const html = rows.map(r => `
-    <tr>
-      <td class="font-medium">${esc(r['Terminal ID'])}</td>
-      <td><span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">${esc(r['Status'])}</span></td>
-      <td>${esc(r['Lokasi Terminal'])}</td>
-      <td>${esc(r['Jenis ATM'])} / ${esc(r['DENOM'])}</td>
-      <td>${esc(r['CAB'])}</td>
-      <td>${esc(r['NETWORK'])}</td>
-      <td>${esc(r['Is MAC Implemented?'])}</td>
-      <td class="text-slate-400">${esc(r['Updated At'])}</td>
-      <td class="text-right whitespace-nowrap space-x-2">
-        ${canEditAtm() ? `<button onclick="editAtm(${r._rowIndex})" class="text-emerald-700 hover:underline font-medium">Edit</button>` : ''}
-        ${canWriteAll() ? `<button onclick="deleteAtm(${r._rowIndex})" class="text-red-600 hover:underline font-medium">Hapus</button>` : ''}
-      </td>
-    </tr>
-  `).join('');
+  const html = rows.map(r => {
+    const tipeMesin = r['Tipe Mesin'] || '-';
+    const cabLabel = formatCabDisplay_(r['CAB'], branchMap);
+    const statusBadge = /active|aktif|online/i.test(String(r['Status'] || ''))
+      ? 'bg-emerald-50 text-emerald-700'
+      : 'bg-slate-100 text-slate-700';
+
+    return `
+      <tr>
+        <td class="font-medium whitespace-nowrap">${esc(r['Terminal ID'])}</td>
+        <td><span class="px-2 py-0.5 rounded-full ${statusBadge}">${esc(r['Status'])}</span></td>
+        <td>${esc(r['Ownership Type'])}</td>
+        <td class="font-semibold">${esc(tipeMesin)}</td>
+        <td>${esc(r['Lokasi Terminal'])}</td>
+        <td>${esc(r['Lokasi_Terminal'])}</td>
+        <td>${esc(r['Stand ATM'])}</td>
+        <td>${esc(r['Jenis ATM'])}</td>
+        <td>${esc(r['DENOM'])}</td>
+        <td class="whitespace-nowrap">${esc(cabLabel)}</td>
+        <td class="text-right whitespace-nowrap space-x-2">
+          <button type="button" onclick="detailAtm(${r._rowIndex})" class="text-slate-700 hover:underline font-medium">Detail</button>
+          ${canEditAtm() ? `<button type="button" onclick="editAtm(${r._rowIndex})" class="text-emerald-700 hover:underline font-medium">Edit</button>` : ''}
+          ${canWriteAll() ? `<button type="button" onclick="deleteAtm(${r._rowIndex})" class="text-red-600 hover:underline font-medium">Hapus</button>` : ''}
+        </td>
+      </tr>
+    `;
+  }).join('');
 
   rebuildDataTable('atm-table', html);
 }
+
+window.detailAtm = rowIndex => {
+  const row = state.atm.find(r => r._rowIndex === rowIndex);
+  if (!row) return;
+  const branchMap = buildBranchLookup_();
+  const cabLabel = formatCabDisplay_(row['CAB'], branchMap);
+
+  const entries = ATM_FIELDS.map(field => {
+    let val = row[field] ?? '';
+    if (field === 'CAB') val = cabLabel;
+    const isUrl = /^https?:\/\//i.test(String(val).trim());
+    const renderedVal = isUrl
+      ? `<a href="${esc(val)}" target="_blank" rel="noopener" class="text-emerald-700 underline break-all">Buka Lampiran</a>`
+      : `<span class="text-slate-800 break-words">${esc(val || '-')}</span>`;
+
+    return `
+      <div class="border border-slate-100 rounded-lg p-2.5 bg-slate-50/60">
+        <div class="text-[11px] font-medium text-slate-500">${esc(field)}</div>
+        <div class="text-xs mt-0.5">${renderedVal}</div>
+      </div>
+    `;
+  }).join('');
+
+  Swal.fire({
+    title: `Detail ATM ${row['Terminal ID'] || ''}`,
+    html: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left max-h-[65vh] overflow-y-auto pr-1">${entries}</div>`,
+    width: '52rem',
+    confirmButtonColor: '#047857',
+    confirmButtonText: 'Tutup'
+  });
+};
 
 window.editAtm = rowIndex => {
   const row = state.atm.find(r => r._rowIndex === rowIndex);
