@@ -6,7 +6,9 @@ const state = {
   users: [],
   audit: [],
   tables: {},
-  loadingCount: 0
+  loadingCount: 0,
+  map: null,
+  markersLayer: null
 };
 
 const ATM_FIELDS = [
@@ -195,6 +197,18 @@ function bindUI() {
     btn.onclick = () => switchTab(btn.dataset.tab);
   });
 
+  document.querySelectorAll('.sebaran-tab').forEach(btn => {
+    btn.onclick = () => {
+      const mode = btn.dataset.sebaran;
+      document.querySelectorAll('.sebaran-tab').forEach(b => {
+        const active = b.dataset.sebaran === mode;
+        b.className = `sebaran-tab px-3 py-1 rounded-md ${active ? 'bg-emerald-700 text-white' : 'text-slate-700'}`;
+      });
+      document.getElementById('sebaran-kabkota-wrap')?.classList.toggle('hidden', mode !== 'kabkota');
+      document.getElementById('sebaran-cabang-wrap')?.classList.toggle('hidden', mode !== 'cabang');
+    };
+  });
+
   on('btn-refresh-dashboard', 'onclick', loadDashboard);
   on('btn-refresh-atm', 'onclick', loadAtm);
   on('btn-refresh-branch', 'onclick', loadBranch);
@@ -300,29 +314,125 @@ function populateSelect(id, vals) {
 async function loadDashboard() {
   try {
     const { data } = await api('dashboard.summary', {}, 'Memuat Dashboard...');
+
+    const srcEl = document.getElementById('dashboard-source');
+    if (srcEl) srcEl.textContent = `Sumber data: ${data.sourceSheet || 'ATM_Master'}`;
+
+    const totalMesin = data.totalMesin ?? data.atm?.total ?? 0;
+    const totalAtm = data.totalAtm ?? data.atm?.atm ?? 0;
+    const totalCrm = data.totalCrm ?? data.atm?.crm ?? 0;
+    const signed = data.branch?.signed ?? 0;
+    const totalBranch = data.branch?.total ?? 0;
+
     const kpis = [
-      ['Total ATM', data.atm.total, 'text-slate-900'],
-      ['ATM Aktif', data.atm.active, 'text-emerald-700'],
-      ['MAC Implemented', data.atm.macImplemented, 'text-teal-700'],
-      ['Branch BA Signed', `${data.branch.signed}/${data.branch.total}`, 'text-blue-700']
+      ['Total Mesin', totalMesin, 'text-slate-900'],
+      ['Total ATM', totalAtm, 'text-emerald-700'],
+      ['Total CRM', totalCrm, 'text-teal-700'],
+      ['Branch BA Signed', `${signed}/${totalBranch}`, 'text-blue-700']
     ];
     document.getElementById('kpi-grid').innerHTML = kpis.map(([k, v, c]) =>
-      `<div class="bg-white border border-slate-200 rounded-xl p-4"><div class="text-xs text-slate-500">${k}</div><div class="text-2xl font-bold mt-1 ${c}">${v}</div></div>`
+      `<div class="bg-white border border-slate-200 rounded-xl p-4"><div class="text-xs text-slate-500">${esc(k)}</div><div class="text-2xl font-bold mt-1 ${c}">${esc(v)}</div></div>`
     ).join('');
 
-    const total = data.atm.total || 1;
+    renderSebaran(data.sebaran || {});
+    renderPetaSebaran(data.petaSebaran || [], data.petaMeta || {});
+
+    const total = totalMesin || 1;
+    const t = data.testing || {};
     const bars = [
-      ['Cek Saldo', data.testing.cekSaldo],
-      ['Cek Mutasi', data.testing.cekMutasi],
-      ['Tarik Tunai', data.testing.tarikTunai],
-      ['Transfer On/Off Us', data.testing.transfer],
-      ['Setor Tunai', data.testing.setorTunai]
+      ['Cek Saldo', t.cekSaldo || 0],
+      ['Cek Mutasi', t.cekMutasi || 0],
+      ['Tarik Tunai', t.tarikTunai || 0],
+      ['Transfer On/Off Us', t.transfer || 0],
+      ['Setor Tunai', t.setorTunai || 0]
     ];
     document.getElementById('testing-bars').innerHTML = bars.map(([name, count]) => {
       const pct = Math.round((count / total) * 100);
-      return `<div><div class="flex justify-between text-xs mb-1"><span>${name}</span><span>${count}/${data.atm.total} (${pct}%)</span></div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-emerald-600" style="width:${pct}%"></div></div></div>`;
+      return `<div><div class="flex justify-between text-xs mb-1"><span>${esc(name)}</span><span>${count}/${totalMesin} (${pct}%)</span></div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-emerald-600" style="width:${pct}%"></div></div></div>`;
     }).join('');
   } catch (e) { toast(e.message, 'error'); }
+}
+
+function renderSebaran(sebaran) {
+  const byKab = sebaran.byKabKota || [];
+  const byCab = sebaran.byCabang || [];
+
+  document.getElementById('sebaran-kabkota-tbody').innerHTML = byKab.length
+    ? byKab.map(r => `
+      <tr>
+        <td class="p-2.5 font-medium">${esc(r.kabKota)}</td>
+        <td class="p-2.5 text-slate-500">${esc(r.districtId)}</td>
+        <td class="p-2.5 text-right font-semibold">${esc(r.total)}</td>
+        <td class="p-2.5 text-right">${esc(r.atm)}</td>
+        <td class="p-2.5 text-right">${esc(r.crm)}</td>
+        <td class="p-2.5 text-right text-emerald-700">${esc(r.macDone)}</td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="6" class="p-3 text-center text-slate-400">Belum ada data sebaran.</td></tr>';
+
+  document.getElementById('sebaran-cabang-tbody').innerHTML = byCab.length
+    ? byCab.map(r => `
+      <tr>
+        <td class="p-2.5 font-medium">${esc(r.kodeCabang)}</td>
+        <td class="p-2.5">${esc(r.namaCabang)}</td>
+        <td class="p-2.5 text-slate-500">${esc(r.wilayah || '-')}</td>
+        <td class="p-2.5 text-right font-semibold">${esc(r.total)}</td>
+        <td class="p-2.5 text-right">${esc(r.atm)}</td>
+        <td class="p-2.5 text-right">${esc(r.crm)}</td>
+        <td class="p-2.5 text-right text-emerald-700">${esc(r.macDone)}</td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="7" class="p-3 text-center text-slate-400">Belum ada data cabang.</td></tr>';
+}
+
+function renderPetaSebaran(points, meta) {
+  const metaEl = document.getElementById('map-meta');
+  if (metaEl) {
+    metaEl.textContent = `Titik terpetakan: ${meta.totalTitik ?? points.length} | Tanpa koordinat: ${meta.tanpaKoordinat ?? 0}`;
+  }
+
+  const mapEl = document.getElementById('atm-map');
+  if (!mapEl || !window.L) return;
+
+  if (!state.map) {
+    // Default fokus ke Pulau Lombok / NTB
+    state.map = L.map('atm-map').setView([-8.65, 116.35], 9);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(state.map);
+    state.markersLayer = L.layerGroup().addTo(state.map);
+  }
+
+  state.markersLayer.clearLayers();
+  const bounds = [];
+
+  points.forEach(pt => {
+    const isCrm = pt.jenisMesin === 'CRM';
+    const marker = L.circleMarker([pt.lat, pt.lng], {
+      radius: 6,
+      color: isCrm ? '#0f766e' : '#047857',
+      fillColor: isCrm ? '#14b8a6' : '#10b981',
+      fillOpacity: 0.85,
+      weight: 1.5
+    });
+
+    marker.bindPopup(`
+      <div class="text-xs space-y-0.5">
+        <div class="font-bold">${esc(pt.terminalId)} (${esc(pt.jenisMesin)})</div>
+        <div>${esc(pt.lokasiTerminal)}</div>
+        <div>Cabang: ${esc(pt.kodeCabang)} - ${esc(pt.namaCabang)}</div>
+        <div>Status: ${esc(pt.status)} | MAC: ${pt.macImplemented ? 'TRUE' : 'FALSE'}</div>
+      </div>
+    `);
+
+    marker.addTo(state.markersLayer);
+    bounds.push([pt.lat, pt.lng]);
+  });
+
+  if (bounds.length > 0) {
+    state.map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
+  }
+  setTimeout(() => state.map.invalidateSize(), 150);
 }
 
 async function loadAtm() {
