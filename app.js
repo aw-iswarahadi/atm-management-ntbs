@@ -11,19 +11,6 @@ const state = {
   markersLayer: null
 };
 
-const ATM_FIELDS = [
-  'No.', 'Status', 'Ownership Type', 'Tipe Mesin', 'Terminal ID', 'Bank ID', 'Lokasi Terminal',
-  'PORT', 'IP ADDR ATM', 'Subnet mask', 'IP Gateway', 'IP HOST SWITCHING',
-  'Jenis ATM', 'DENOM', 'CAB', 'IA', 'CIT', 'M-KEY', 'NETWORK', 'Serial No.',
-  'Pengadaan ATM', 'Teknisi 1', 'Teknisi 2', 'Teknisi Cadangan', 'Lokasi_Terminal',
-  'District_ID', 'Stand ATM', 'Location', 'Is MAC Implemented?', 'Keterangan',
-  'Lampiran Cek Saldo', 'Keterangan Testing Cek Saldo',
-  'Lampiran Cek Mutasi', 'Keterangan Test Cek Mutasi',
-  'Lampiran Tarik Tunai', 'Keterangan Test Tarik Tunai',
-  'Lampiran Transfer (On / Off us)', 'Keterangan Test Lampiran Transfer (On / Off us)',
-  'Lampiran Setor Tunai', 'Keterangan Test Setor Tunai'
-];
-
 const LAMPIRAN_FIELDS = [
   'Lampiran Cek Saldo',
   'Lampiran Cek Mutasi',
@@ -32,13 +19,73 @@ const LAMPIRAN_FIELDS = [
   'Lampiran Setor Tunai'
 ];
 
+const ATM_FIELDS = [
+  'Terminal ID', 'Bank ID', 'Status', 'Ownership Type', 'Tipe Mesin',
+  'Lokasi Terminal', 'Lokasi_Terminal', 'District_ID', 'Stand ATM', 'Location',
+  'PORT', 'IP ADDR ATM', 'Subnet mask', 'IP Gateway', 'IP HOST SWITCHING',
+  'Jenis ATM', 'DENOM', 'CAB', 'IA', 'CIT', 'M-KEY', 'NETWORK', 'Serial No.',
+  'procurement_code', 'Teknisi 1', 'Teknisi 2', 'Teknisi Cadangan', 'Keterangan'
+];
+
 const BRANCH_FIELDS = [
-  'No', 'Kode Cabang', 'Nama Cabang', 'Tipe Cabang', 'PIC', 'Jabatan PIC',
+  'Kode Cabang', 'Nama Cabang', 'Tipe Cabang', 'Status', 'PIC', 'Jabatan PIC',
   'Nama Pejabat', 'Jabatan Pejabat', 'Sebaran', 'Wilayah', 'Nomor BA',
   'Start Date', 'End Date', 'Is Printed', 'Is Signed'
 ];
 
-const USER_FIELDS = ['Nama Lengkap', 'Email', 'Jabatan', 'Unit Kerja', 'Role', 'Status Aktif'];
+const USER_FIELDS = [
+  'Nama Lengkap', 'Email', 'Jabatan', 'Unit Kerja', 'Role', 'Status Aktif'
+];
+
+// Metadata tipe data untuk validasi & widget form Create/Update
+const FIELD_SCHEMAS = {
+  // ---- Integer ----
+  'Bank ID': { type: 'integer', placeholder: '128' },
+  'District_ID': { type: 'integer', placeholder: '7103' },
+  'PORT': { type: 'integer', min: 1, max: 65535, placeholder: '6335' },
+  'year': { type: 'integer', min: 2000, max: 2100 },
+  'total_atm': { type: 'integer', min: 0 },
+  'tests_completed': { type: 'integer', min: 0, max: 5 },
+  'No_Urut': { type: 'integer', min: 1 },
+
+  // ---- Kode String dengan leading zero (WAJIB text agar nol tidak hilang) ----
+  'Terminal ID': { type: 'code', placeholder: '00002135', inputmode: 'numeric' },
+  'CAB': { type: 'code', placeholder: '002', inputmode: 'numeric' },
+  'IA': { type: 'code', placeholder: '001010601003', inputmode: 'numeric' },
+  'CIT': { type: 'code', placeholder: '001010501303', inputmode: 'numeric' },
+  'Kode Cabang': { type: 'code', placeholder: '001', inputmode: 'numeric' },
+
+  // ---- Format khusus String ----
+  'Email': { type: 'email', placeholder: 'nama@bankntbsyariah.co.id' },
+  'Location': { type: 'gps', placeholder: '-8.650136, 116.528123' },
+  'IP ADDR ATM': { type: 'ip', placeholder: '199.97.36.162' },
+  'Subnet mask': { type: 'ip', placeholder: '255.255.255.0' },
+  'IP Gateway': { type: 'ip', placeholder: '199.97.36.161' },
+  'IP HOST SWITCHING': { type: 'ip', placeholder: '10.14.29.78' },
+  'Keterangan': { type: 'textarea' },
+  'notes': { type: 'textarea' },
+  'Temuan_Catatan': { type: 'textarea' },
+  'Catatan_Umum': { type: 'textarea' },
+
+  // ---- Date (YYYY-MM-DD) ----
+  'Start Date': { type: 'date' },
+  'End Date': { type: 'date' },
+  'Tanggal': { type: 'date' },
+
+  // ---- Boolean ----
+  'Is Printed': { type: 'boolean' },
+  'Is Signed': { type: 'boolean' },
+  'Status Aktif': { type: 'boolean' },
+  'Is MAC Implemented?': { type: 'boolean' },
+  'is_mac_implemented': { type: 'boolean' },
+
+  // ---- Select / Enum ----
+  'Tipe Mesin': { type: 'select', options: ['ATM', 'CRM'] },
+  'Tipe Cabang': { type: 'select', options: ['KC', 'KCP'] },
+  'Status': { type: 'select', options: ['Active', 'Inactive', 'Closed'] },
+  'Role': { type: 'select', options: ['superadmin', 'admin', 'ops', 'teknisi', 'viewer'] },
+  'M-KEY': { type: 'select', label: 'M-KEY (Master Key)', options: ['SINGLE DES', 'TRIPLE DES', 'AES'] }
+};
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -680,15 +727,149 @@ async function loadAudit() {
 // MODAL & DRIVE UPLOAD
 // =========================================================================
 
+function toBoolVal_(val) {
+  if (val === true || val === 1) return true;
+  const s = String(val ?? '').trim().toLowerCase();
+  return ['true', 'yes', 'ya', 'aktif', 'active', '1', 'sudah', 'printed', 'signed'].includes(s);
+}
+
+function toDateInputVal_(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : '';
+}
+
+function validateAndCoercePayload_(fields, formEl) {
+  const data = {};
+  for (const f of fields) {
+    const schema = FIELD_SCHEMAS[f] || { type: 'text' };
+    const el = formEl.querySelector(`[name="${CSS.escape(f)}"]`);
+    if (!el) continue;
+
+    if (schema.type === 'boolean') {
+      data[f] = el.checked ? 'TRUE' : 'FALSE';
+      continue;
+    }
+
+    const raw = String(el.value ?? '').trim();
+
+    if (schema.type === 'integer') {
+      if (raw === '') {
+        data[f] = '';
+      } else {
+        const n = Number(raw);
+        if (!Number.isInteger(n)) {
+          throw new Error(`Kolom "${f}" harus berupa bilangan bulat (Integer).`);
+        }
+        data[f] = n;
+      }
+      continue;
+    }
+
+    if (schema.type === 'gps' && raw !== '') {
+      if (!/^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?$/.test(raw)) {
+        throw new Error(`Kolom "${f}" harus berformat koordinat "lat, lng" (contoh: -8.650136, 116.528123).`);
+      }
+    }
+
+    if (schema.type === 'email' && raw !== '') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+        throw new Error(`Kolom "${f}" harus berupa alamat email yang valid.`);
+      }
+    }
+
+    // Pastikan kode leading-zero (Terminal ID, CAB, IA, CIT, Kode Cabang) tetap string
+    data[f] = f === 'M-KEY' ? normalizeMasterKey_(raw) : raw;
+  }
+  return data;
+}
+
+function normalizeMasterKey_(val) {
+  const s = String(val ?? '').trim();
+  if (!s) return '';
+  const compact = s.toUpperCase().replace(/[\s_-]+/g, '');
+  if (compact === '3DES' || compact === 'TRIPPLEDES') return 'TRIPLE DES';
+  if (compact === 'SINGLEDES' || compact === '1DES') return 'SINGLE DES';
+  if (compact === 'AES') return 'AES';
+  return s.toUpperCase();
+}
+
 function openFormModal(title, fields, values, onSave, opts = {}) {
   document.getElementById('modal-title').textContent = title;
   const form = document.getElementById('modal-form');
+
   form.innerHTML = fields.map(f => {
+    const schema = FIELD_SCHEMAS[f] || { type: 'text' };
+    const val = values[f] ?? '';
     const isLampiran = opts.enableUpload && LAMPIRAN_FIELDS.includes(f);
+
+    if (schema.type === 'boolean') {
+      const checked = toBoolVal_(val) ? 'checked' : '';
+      return `
+        <label class="flex items-center justify-between gap-3 px-3 py-2 border rounded-lg bg-slate-50 cursor-pointer">
+          <span class="text-xs font-medium text-slate-700">${esc(f)}</span>
+          <input type="checkbox" name="${esc(f)}" ${checked} class="h-4 w-4 accent-emerald-700 rounded" />
+        </label>`;
+    }
+
+    if (schema.type === 'select') {
+      const currentRaw = String(val).trim();
+      const current = f === 'M-KEY' ? normalizeMasterKey_(currentRaw) : currentRaw;
+      const optsList = schema.options.includes(current) || !current
+        ? schema.options
+        : [current, ...schema.options];
+      const labelText = schema.label || f;
+      return `
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-medium text-slate-600">${esc(labelText)}</label>
+          <select name="${esc(f)}" class="px-3 py-1.5 border rounded-lg text-sm bg-white">
+            <option value="">-- Pilih ${esc(labelText)} --</option>
+            ${optsList.map(o => `<option value="${esc(o)}" ${o === current ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+          </select>
+        </div>`;
+    }
+
+    if (schema.type === 'textarea') {
+      return `
+        <div class="flex flex-col gap-1 sm:col-span-2">
+          <label class="text-xs font-medium text-slate-600">${esc(f)}</label>
+          <textarea name="${esc(f)}" rows="2" class="px-3 py-1.5 border rounded-lg text-sm">${esc(val)}</textarea>
+        </div>`;
+    }
+
+    if (schema.type === 'date') {
+      return `
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-medium text-slate-600">${esc(f)}</label>
+          <input type="date" name="${esc(f)}" value="${esc(toDateInputVal_(val))}" class="px-3 py-1.5 border rounded-lg text-sm" />
+        </div>`;
+    }
+
+    if (schema.type === 'integer') {
+      const minAttr = schema.min !== undefined ? `min="${schema.min}"` : '';
+      const maxAttr = schema.max !== undefined ? `max="${schema.max}"` : '';
+      return `
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-medium text-slate-600">${esc(f)} <span class="text-[10px] text-slate-400">(Angka)</span></label>
+          <input type="number" step="1" ${minAttr} ${maxAttr} name="${esc(f)}" value="${esc(val)}" placeholder="${esc(schema.placeholder || '')}" class="px-3 py-1.5 border rounded-lg text-sm" />
+        </div>`;
+    }
+
+    const inputType = schema.type === 'email' ? 'email' : 'text';
+    const inputMode = schema.inputmode ? `inputmode="${schema.inputmode}"` : '';
+    const hint = schema.type === 'code'
+      ? '<span class="text-[10px] text-slate-400">(Kode teks / leading zero)</span>'
+      : schema.type === 'gps'
+        ? '<span class="text-[10px] text-slate-400">(lat, lng)</span>'
+        : schema.type === 'ip'
+          ? '<span class="text-[10px] text-slate-400">(IP)</span>'
+          : '';
+
     return `
       <div class="flex flex-col gap-1">
-        <label class="text-xs font-medium text-slate-600">${esc(f)}</label>
-        <input name="${esc(f)}" value="${esc(values[f] ?? '')}" class="px-3 py-1.5 border rounded-lg text-sm" />
+        <label class="text-xs font-medium text-slate-600">${esc(f)} ${hint}</label>
+        <input type="${inputType}" ${inputMode} name="${esc(f)}" value="${esc(val)}" placeholder="${esc(schema.placeholder || '')}" class="px-3 py-1.5 border rounded-lg text-sm" />
         ${isLampiran ? `<input type="file" accept="image/*,.pdf" data-target="${esc(f)}" class="file-upload text-xs mt-1" />` : ''}
       </div>`;
   }).join('');
@@ -718,9 +899,8 @@ function openFormModal(title, fields, values, onSave, opts = {}) {
   });
 
   on('modal-save', 'onclick', async () => {
-    const data = {};
-    fields.forEach(f => { data[f] = form.querySelector(`[name="${CSS.escape(f)}"]`).value; });
     try {
+      const data = validateAndCoercePayload_(fields, form);
       await onSave(data);
       closeModal();
     } catch (e) {
