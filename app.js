@@ -571,34 +571,114 @@ function renderAtmTable() {
   rebuildDataTable('atm-table', html);
 }
 
+function parseLatLngDetail_(val) {
+  if (!val) return null;
+  const m = String(val).trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+
 window.detailAtm = rowIndex => {
   const row = state.atm.find(r => r._rowIndex === rowIndex);
   if (!row) return;
+
   const branchMap = buildBranchLookup_();
   const cabLabel = formatCabDisplay_(row['CAB'], branchMap);
+  const coords = parseLatLngDetail_(row['Location']);
 
-  const entries = ATM_FIELDS.map(field => {
-    let val = row[field] ?? '';
-    if (field === 'CAB') val = cabLabel;
-    const isUrl = /^https?:\/\//i.test(String(val).trim());
-    const renderedVal = isUrl
-      ? `<a href="${esc(val)}" target="_blank" rel="noopener" class="text-emerald-700 underline break-all">Buka Lampiran</a>`
-      : `<span class="text-slate-800 break-words">${esc(val || '-')}</span>`;
+  const fieldCards = ATM_FIELDS
+    .filter(field => field !== 'Location')
+    .map(field => {
+      let val = row[field] ?? '';
+      if (field === 'CAB') val = cabLabel;
+      if (field === 'M-KEY') val = normalizeMasterKey_(val);
 
-    return `
-      <div class="border border-slate-100 rounded-lg p-2.5 bg-slate-50/60">
-        <div class="text-[11px] font-medium text-slate-500">${esc(field)}</div>
-        <div class="text-xs mt-0.5">${renderedVal}</div>
+      const isUrl = /^https?:\/\//i.test(String(val).trim());
+      const renderedVal = isUrl
+        ? `<a href="${esc(val)}" target="_blank" rel="noopener" class="text-emerald-700 underline break-all">Buka Lampiran</a>`
+        : `<span class="text-slate-800 break-words">${esc(val || '-')}</span>`;
+
+      return `
+        <div class="border border-slate-200 rounded-lg p-2.5 bg-slate-50/70">
+          <div class="text-[11px] font-medium text-slate-500">${esc(field)}</div>
+          <div class="text-xs mt-0.5">${renderedVal}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const mapSectionHtml = `
+    <div class="col-span-full border border-slate-200 rounded-xl p-3 bg-white space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-semibold text-slate-700">Lokasi Peta (Location)</div>
+        <div class="text-[11px] text-slate-500 font-mono">${esc(row['Location'] || 'Koordinat belum tersedia')}</div>
       </div>
-    `;
-  }).join('');
+      ${
+        coords && window.L
+          ? `<div id="detail-atm-map" class="h-64 w-full rounded-lg border border-slate-200 z-0"></div>`
+          : `<div class="h-24 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500 border border-dashed border-slate-200">
+               ${row['Location'] ? `Format koordinat tidak valid: ${esc(row['Location'])}` : 'Latitude / Longitude belum diisi.'}
+             </div>`
+      }
+    </div>
+  `;
+
+  let detailMap = null;
 
   Swal.fire({
     title: `Detail ATM ${row['Terminal ID'] || ''}`,
-    html: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left max-h-[65vh] overflow-y-auto pr-1">${entries}</div>`,
-    width: '52rem',
+    html: `
+      <div class="text-left max-h-[70vh] overflow-y-auto pr-1 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          ${fieldCards}
+        </div>
+        <div class="grid grid-cols-12">
+          ${mapSectionHtml}
+        </div>
+      </div>
+    `,
+    width: '72rem',
     confirmButtonColor: '#047857',
-    confirmButtonText: 'Tutup'
+    confirmButtonText: 'Tutup',
+    didOpen: () => {
+      if (!coords || !window.L) return;
+      const mapContainer = document.getElementById('detail-atm-map');
+      if (!mapContainer) return;
+
+      detailMap = L.map(mapContainer).setView([coords.lat, coords.lng], 16);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(detailMap);
+
+      L.circleMarker([coords.lat, coords.lng], {
+        radius: 8,
+        color: '#047857',
+        fillColor: '#10b981',
+        fillOpacity: 0.9,
+        weight: 2
+      })
+        .addTo(detailMap)
+        .bindPopup(`
+          <div class="text-xs">
+            <div class="font-bold">${esc(row['Terminal ID'] || '-')}</div>
+            <div>${esc(row['Lokasi Terminal'] || '-')}</div>
+            <div class="text-slate-500">${coords.lat}, ${coords.lng}</div>
+          </div>
+        `)
+        .openPopup();
+
+      setTimeout(() => detailMap && detailMap.invalidateSize(), 120);
+    },
+    willClose: () => {
+      if (detailMap) {
+        detailMap.remove();
+        detailMap = null;
+      }
+    }
   });
 };
 
