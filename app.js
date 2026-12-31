@@ -610,22 +610,21 @@ const ATM_DETAIL_GROUPS = [
   }
 ];
 
-function renderDetailCard_(field, row, branchMap) {
+function renderCompactDetailCard_(field, row, branchMap) {
   let val = row[field] ?? '';
   if (field === 'CAB') val = formatCabDisplay_(row['CAB'], branchMap);
   if (field === 'M-KEY') val = normalizeMasterKey_(val);
 
-  const isUrl = /^https?:\/\//i.test(String(val).trim());
-  const renderedVal = isUrl
-    ? `<a href="${esc(val)}" target="_blank" rel="noopener" class="text-emerald-700 underline break-all">Buka Lampiran</a>`
-    : `<span class="text-slate-800 break-words">${esc(val || '-')}</span>`;
-
-  const spanClass = field === 'Keterangan' ? 'col-span-full' : '';
+  const rawText = String(val || '-');
+  const isUrl = /^https?:\/\//i.test(rawText.trim());
+  const valueHtml = isUrl
+    ? `<a href="${esc(rawText)}" target="_blank" rel="noopener" title="${esc(rawText)}" class="text-emerald-700 underline truncate block">Buka Lampiran</a>`
+    : `<span title="${esc(rawText)}" class="text-slate-800 truncate block">${esc(rawText)}</span>`;
 
   return `
-    <div class="${spanClass} border border-slate-200 rounded-lg p-2.5 bg-slate-50/70">
-      <div class="text-[11px] font-medium text-slate-500">${esc(field)}</div>
-      <div class="text-xs mt-0.5">${renderedVal}</div>
+    <div class="border border-slate-200 rounded px-2 py-1 bg-slate-50/70 min-w-0">
+      <div class="text-[10px] leading-tight text-slate-500 truncate">${esc(field)}</div>
+      <div class="text-[11px] leading-snug font-medium mt-0.5">${valueHtml}</div>
     </div>
   `;
 }
@@ -637,42 +636,55 @@ window.detailAtm = rowIndex => {
   const branchMap = buildBranchLookup_();
   const coords = parseLatLngDetail_(row['Location']);
 
-  // Kumpulkan field yang ada di grup agar tidak ada field ATM_FIELDS yang terlewat
   const groupedSet = new Set(ATM_DETAIL_GROUPS.flatMap(g => g.fields));
   const extraFields = ATM_FIELDS.filter(f => f !== 'Location' && !groupedSet.has(f));
-
   const groups = extraFields.length
     ? [...ATM_DETAIL_GROUPS, { title: 'Lainnya', fields: extraFields }]
     : ATM_DETAIL_GROUPS;
 
   const groupsHtml = groups.map(group => {
+    const colsClass = group.fields.length === 1
+      ? 'grid-cols-1'
+      : 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-6';
+
     const cardsHtml = group.fields
-      .map(field => renderDetailCard_(field, row, branchMap))
+      .map(field => renderCompactDetailCard_(field, row, branchMap))
       .join('');
 
     return `
-      <div class="border border-slate-200 rounded-xl p-3 bg-white space-y-2.5">
-        <div class="text-xs font-semibold text-emerald-800 border-b border-slate-100 pb-1.5">
+      <div class="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+        <div class="text-[10px] font-semibold text-emerald-800 uppercase tracking-wide mb-1">
           ${esc(group.title)}
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div class="grid ${colsClass} gap-1.5">
           ${cardsHtml}
         </div>
       </div>
     `;
   }).join('');
 
-  const mapSectionHtml = `
-    <div class="border border-slate-200 rounded-xl p-3 bg-white space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="text-xs font-semibold text-emerald-800">Lokasi Peta (Location)</div>
-        <div class="text-[11px] text-slate-500 font-mono">${esc(row['Location'] || 'Koordinat belum tersedia')}</div>
+  const mapsUrl = coords
+    ? `https://www.google.com/maps?q=${coords.lat},${coords.lng}`
+    : '';
+
+  const mapBlockHtml = `
+    <div class="border border-slate-200 rounded-lg p-2 bg-white flex flex-col h-full min-h-[280px]">
+      <div class="flex items-center justify-between gap-1.5 mb-1.5 shrink-0">
+        <span class="text-[11px] font-semibold text-emerald-800">Peta Lokasi</span>
+        ${
+          mapsUrl
+            ? `<a href="${mapsUrl}" target="_blank" rel="noopener" class="text-[10px] text-emerald-700 hover:underline font-medium">Google Maps</a>`
+            : `<span class="text-[10px] text-slate-400">No GPS</span>`
+        }
+      </div>
+      <div class="text-[10px] font-mono text-slate-500 truncate mb-1.5 shrink-0" title="${esc(row['Location'] || '')}">
+        ${esc(row['Location'] || 'Koordinat belum tersedia')}
       </div>
       ${
         coords && window.L
-          ? `<div id="detail-atm-map" class="h-64 w-full rounded-lg border border-slate-200 z-0"></div>`
-          : `<div class="h-24 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500 border border-dashed border-slate-200">
-               ${row['Location'] ? `Format koordinat tidak valid: ${esc(row['Location'])}` : 'Latitude / Longitude belum diisi.'}
+          ? `<div id="detail-atm-map" class="flex-1 w-full min-h-[220px] rounded border border-slate-200 z-0"></div>`
+          : `<div class="flex-1 flex items-center justify-center rounded border border-dashed border-slate-200 bg-slate-50 text-[11px] text-slate-400 text-center px-2">
+               ${row['Location'] ? `Format tidak valid: ${esc(row['Location'])}` : 'Latitude / Longitude belum diisi.'}
              </div>`
       }
     </div>
@@ -683,14 +695,17 @@ window.detailAtm = rowIndex => {
   Swal.fire({
     title: `Detail ATM ${row['Terminal ID'] || ''}`,
     html: `
-      <div class="text-left max-h-[72vh] overflow-y-auto pr-1 space-y-3">
-        ${groupsHtml}
-        <div class="grid grid-cols-12">
-          <div class="col-span-12">${mapSectionHtml}</div>
-        </div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 text-left items-stretch">
+        <div class="lg:col-span-8 space-y-1.5 min-w-0">${groupsHtml}</div>
+        <div class="lg:col-span-4 min-w-0">${mapBlockHtml}</div>
       </div>
     `,
-    width: '78rem',
+    width: '94vw',
+    padding: '0.75rem',
+    customClass: {
+      title: '!text-sm !font-bold !text-slate-900 !mb-2 !pt-0',
+      actions: '!mt-2.5 !mb-0'
+    },
     confirmButtonColor: '#047857',
     confirmButtonText: 'Tutup',
     didOpen: () => {
@@ -704,20 +719,14 @@ window.detailAtm = rowIndex => {
       }).addTo(detailMap);
 
       L.circleMarker([coords.lat, coords.lng], {
-        radius: 8,
+        radius: 7,
         color: '#047857',
         fillColor: '#10b981',
         fillOpacity: 0.9,
         weight: 2
       })
         .addTo(detailMap)
-        .bindPopup(`
-          <div class="text-xs">
-            <div class="font-bold">${esc(row['Terminal ID'] || '-')}</div>
-            <div>${esc(row['Lokasi Terminal'] || '-')}</div>
-            <div class="text-slate-500">${coords.lat}, ${coords.lng}</div>
-          </div>
-        `)
+        .bindPopup(`<div class="text-xs font-semibold">${esc(row['Terminal ID'] || '-')}</div>`)
         .openPopup();
 
       setTimeout(() => detailMap && detailMap.invalidateSize(), 120);
